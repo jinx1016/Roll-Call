@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Renders the widget with made-up sessions to a PNG
-/// (`RollCall --snapshot list|permission|question|idle|idle-all|quiet|detail out.png`).
+/// (`RollCall --snapshot list|detail|permission|question|idle|idle-all|quiet|collapsed|empty out.png`).
 /// Only used to check the look of the UI; it never touches real sessions.
 enum Snapshot {
     static func demoStore(_ state: String) -> Store {
@@ -59,6 +59,11 @@ enum Snapshot {
                 "header": "Scope", "question": "Which pages should I review?", "multiSelect": false,
                 "options": [["label": "Settings only"], ["label": "Profile only"], ["label": "Both"]],
             ]]]], wait: true, conn: 2)
+        case "empty":
+            // Nothing has ever reported in: the very first launch.
+            store.sessions.removeAll()
+        case "collapsed":
+            store.collapsed = true
         case "quiet":
             // Every session open but idle — the state the Active filter has to explain.
             feed("old-branch", "SessionStart")
