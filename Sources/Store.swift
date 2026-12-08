@@ -68,6 +68,10 @@ struct SessionState: Identifiable {
 
     var needsAttention: Bool { phase == .permission || phase == .question }
 
+    /// Is anything going on in this session? False only for one sitting at "Ready": no turn in
+    /// flight and nothing waiting for you. These are the sessions the Active filter hides.
+    var isActive: Bool { phase != .idle }
+
     var isVSCodeFamily: Bool {
         let b = bundle.lowercased()
         return term == "vscode" || entry.contains("vscode") || b.contains("vscode")
@@ -100,14 +104,32 @@ final class Store: ObservableObject {
     @Published var collapsed = false
     @Published var soundOn = true
 
+    /// false (the default) lists only active sessions; true also lists the idle ones.
+    /// Remembered across restarts, because it is a preference and not a mode.
+    @Published var showAll = UserDefaults.standard.bool(forKey: Store.showAllKey) {
+        didSet { if remembersFilter { UserDefaults.standard.set(showAll, forKey: Store.showAllKey) } }
+    }
+    private static let showAllKey = "showAllSessions"
+
+    /// Snapshots set this false so rendering a demo never writes to the real preferences.
+    var remembersFilter = true
+
     var reply: ((Int, String) -> Void)?
     var onHide: (() -> Void)?
+    /// Called when a session needs a decision, so the window can be put back on screen.
+    var onAttention: (() -> Void)?
     var onHeight: ((CGFloat) -> Void)?
     var frontmostBundle: () -> String = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
 
     private var created = 0
 
     func session(_ id: String) -> SessionState? { sessions.first { $0.id == id } }
+
+    /// The sessions the widget lists, after the Active / All filter.
+    var visibleSessions: [SessionState] { showAll ? sessions : sessions.filter { $0.isActive } }
+
+    /// How many sessions the filter is hiding right now.
+    var hiddenCount: Int { showAll ? 0 : sessions.count - visibleSessions.count }
 
     // MARK: Events from hooks
 
@@ -254,7 +276,20 @@ final class Store: ObservableObject {
         }
 
         sessions[i] = s
-        if alert && soundOn { NSSound(named: "Glass")?.play() }
+        if alert {
+            if soundOn { NSSound(named: "Glass")?.play() }
+            reveal(for: sid)
+        }
+    }
+
+    /// A session needs a decision from you. Put the widget back on screen even if you hid it or
+    /// collapsed it, and leave any other session's detail view so the prompt is actually visible.
+    ///
+    /// A session needing a decision is never idle, so the Active filter cannot hide it.
+    private func reveal(for sid: String) {
+        collapsed = false
+        if let open = selected, open != sid { selected = nil }
+        onAttention?()
     }
 
     /// The hook holding a prompt went away (answered elsewhere, timed out, session killed).

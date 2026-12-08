@@ -62,6 +62,7 @@ struct Mascot: View {
 struct IconButton: View {
     let symbol: String
     var size: CGFloat = 13
+    var help: String?
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -72,6 +73,7 @@ struct IconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(help ?? "")
     }
 }
 
@@ -173,12 +175,15 @@ struct RootView: View {
 struct ListView: View {
     @ObservedObject var store: Store
 
+    /// What the Active / All filter leaves to show.
+    private var shown: [SessionState] { store.visibleSessions }
+
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(Theme.lime).frame(width: 7, height: 7)
                 Text("Roll Call").font(.system(size: 15, weight: .heavy)).foregroundColor(.white)
-                Text("\(store.sessions.count)").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.dim)
+                Text("\(shown.count)").font(.system(size: 15, weight: .bold)).foregroundColor(Theme.dim)
                 Spacer()
                 HeaderButtons(store: store)
             }
@@ -186,19 +191,47 @@ struct ListView: View {
 
             if !store.collapsed {
                 if store.sessions.isEmpty {
-                    Text("No sessions yet. Start Claude Code in a terminal or in VS Code and it will show up here.")
-                        .font(.system(size: 12))
-                        .foregroundColor(Theme.dim)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+                    note("No sessions yet. Start Claude Code in a terminal or in VS Code and it will show up here.")
+                } else if shown.isEmpty {
+                    note("Nothing running right now. \(store.hiddenCount) idle \(store.hiddenCount == 1 ? "session is" : "sessions are") hidden.")
+                    showAllButton
                 }
-                ForEach(store.sessions) { s in
+                ForEach(shown) { s in
                     SessionCard(store: store, s: s)
+                }
+                // Never hide sessions silently: say how many are out of sight.
+                if !shown.isEmpty && store.hiddenCount > 0 {
+                    showAllButton
                 }
             }
         }
         .padding(10)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundColor(Theme.dim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+    }
+
+    private var showAllButton: some View {
+        Button { store.showAll = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "moon.zzz.fill").font(.system(size: 10, weight: .semibold))
+                Text("\(store.hiddenCount) idle — show \(store.hiddenCount == 1 ? "it" : "them")")
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer()
+            }
+            .foregroundColor(Theme.dim)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -206,6 +239,11 @@ struct HeaderButtons: View {
     @ObservedObject var store: Store
     var body: some View {
         HStack(spacing: 2) {
+            IconButton(symbol: store.showAll ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill",
+                       help: store.showAll ? "Showing every session — click to show only the active ones"
+                                           : "Showing active sessions only — click to show the idle ones too") {
+                store.showAll.toggle()
+            }
             IconButton(symbol: store.soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill") { store.soundOn.toggle() }
             IconButton(symbol: store.collapsed ? "chevron.down" : "chevron.up") { store.collapsed.toggle() }
             IconButton(symbol: "xmark") { store.onHide?() }

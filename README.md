@@ -50,11 +50,31 @@ The widget sits at the top right of your screen and starts by itself when you lo
 | Go to a session's terminal tab | Click the jump button (the arrow in a square) |
 | Take a card off the list | Click `✕` on the card, then **Close**. The session keeps running |
 | Show or hide the widget | Press `⌃⇧R` (Control + Shift + R) |
+| See the idle sessions too | Click the filter button (the first one in the header) |
 | Mute the sounds, or fold the list away | The speaker and arrow buttons in the header |
 | Quit | Menu bar icon (three people) → **Quit Roll Call** |
 
 If you are already looking at a session's terminal when it asks something, the prompt stays in
 the terminal as usual. Roll Call only takes over prompts from sessions you are not looking at.
+
+### Only what is running
+
+`⌃⇧R` lists the sessions that have something going on — working, or waiting on you for a
+permission or an answer. A session sitting at **Ready** is hidden, because a terminal tab you
+left open two days ago is not news.
+
+Nothing disappears silently. When sessions are hidden the list ends with a row saying how many,
+and clicking it shows them. The filter button in the header toggles the same thing, and Roll Call
+remembers which way you left it.
+
+### It comes back when you are needed
+
+If you hide the widget with `⌃⇧R` and a session then needs a decision, **the widget reappears by
+itself** — uncollapsed, and out of any other session's detail view, so the prompt is in front of
+you. It does not steal focus or interrupt your typing: the panel comes forward without becoming
+the active window.
+
+This is also why a session waiting on you is never hidden by the filter. It counts as running.
 
 ## The one permission macOS asks for
 
@@ -102,6 +122,8 @@ It has the exact commands, what success looks like, and the steps only the perso
 4. For a permission prompt or a question, the hook **holds the connection open**. When you click
    Allow, Deny, or an answer, the decision travels back down that same connection and Claude Code
    acts on it.
+5. That same moment puts the widget back on screen if you had hidden it, so a held-open prompt
+   cannot sit unanswered behind a hidden window.
 
 **Nothing leaves your Mac.** There is no network code, no server and no account. The socket is
 readable only by you.
@@ -145,10 +167,11 @@ No package manager, no Xcode project, no dependencies: only Apple's Swift and C 
 ./build.sh                                    # rebuild (restarts the background copy if installed)
 build/RollCall.app/Contents/MacOS/RollCall --running      # list sessions it would pick up
 build/RollCall.app/Contents/MacOS/RollCall --selftest     # print what each button sends back
-build/RollCall.app/Contents/MacOS/RollCall --snapshot list out.png   # one demo state to a PNG
+build/RollCall.app/Contents/MacOS/RollCall --snapshot idle out.png   # one demo state to a PNG
 kill -USR1 $(pgrep -x RollCall)               # dump live state to ~/.rollcall/state.txt
 ```
 
-Snapshot states are `list`, `detail`, `permission` and `question`. Their sessions are invented and
-never read your real ones, so the screenshots in this README can be regenerated without showing
-anyone's work.
+Snapshot states are `list`, `detail`, `permission`, `question`, `idle` (active sessions with idle
+ones hidden), `idle-all` (the same list unfiltered) and `quiet` (nothing running at all). Their
+sessions are invented and never read your real ones, so the screenshots in this README can be
+regenerated without showing anyone's work.

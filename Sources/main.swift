@@ -6,6 +6,7 @@ import SwiftUI
 /// 1. Claude Code hooks run `~/.rollcall/rollcall-send`, which sends each event to our Unix socket.
 /// 2. `Store` turns events into session cards.
 /// 3. Clicking Allow / Deny / an answer sends the decision back down the hook's own connection.
+/// 4. When any session needs a decision, the panel comes back on screen even if it was hidden.
 
 final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -30,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onGone = { [weak self] id in self?.store.connectionGone(id) }
         store.reply = { [weak self] conn, text in self?.server.reply(conn, text) }
         store.onHide = { [weak self] in self?.panel.orderOut(nil) }
+        // A decision is waiting: show the panel again. `orderFrontRegardless` on a
+        // non-activating panel does not steal focus, so it never interrupts typing.
+        store.onAttention = { [weak self] in self?.panel.orderFrontRegardless() }
         store.onHeight = { [weak self] h in self?.setHeight(h) }
 
         do {
