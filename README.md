@@ -38,7 +38,9 @@ the window that opens, and run `./install.sh` again.
 
 ## Use
 
-The widget sits at the top right of your screen and starts by itself when you log in.
+Roll Call rests as a **44 pt face** at the top right of your screen and starts by itself when you
+log in. It grows only when there is something to show: a **peek** holding the one session that
+needs a decision, or the **full list** when you ask for it.
 
 | You want to | Do this |
 |---|---|
@@ -49,9 +51,12 @@ The widget sits at the top right of your screen and starts by itself when you lo
 | Answer in the terminal instead | Click **In Terminal** on a permission prompt, or **Type in Terminal** on a question |
 | Go to a session's terminal tab | Click the jump button (the arrow in a square) |
 | Take a card off the list | Click `✕` on the card, then **Close**. The session keeps running |
-| Show or hide the widget | Press `⌃⇧R` (Control + Shift + R) |
+| Open the full list | Click the face, or press `⌃⇧R` |
+| Shrink back to the face | Press `⌃⇧R` again, or the `−` button in the header |
+| Move it | Drag the face anywhere. It grows from wherever you park it |
 | See the idle sessions too | Click the filter button (the first one in the header) |
-| Mute the sounds, or fold the list away | The speaker and arrow buttons in the header |
+| Mute the sounds | The speaker button in the header |
+| Hide it completely | Menu bar icon → **Hide Completely** |
 | Quit | Menu bar icon (three people) → **Quit Roll Call** |
 
 If you are already looking at a session's terminal when it asks something, the prompt stays in
@@ -69,12 +74,27 @@ remembers which way you left it.
 
 ### It comes back when you are needed
 
-If you hide the widget with `⌃⇧R` and a session then needs a decision, **the widget reappears by
-itself** — uncollapsed, and out of any other session's detail view, so the prompt is in front of
-you. It does not steal focus or interrupt your typing: the panel comes forward without becoming
-the active window.
+When a session needs a decision the face grows into a **peek**: that one session, its prompt, and
+the buttons to answer it. Nothing else. A permission does not need the whole list, so you do not
+get the whole list — the `⌄⌃` button grows it if you want one.
 
-This is also why a session waiting on you is never hidden by the filter. It counts as running.
+It does not steal focus or interrupt your typing: the window comes forward without becoming the
+active window. A session waiting on you is never hidden by the filter, and never sorted below one
+that is merely busy.
+
+### The face moves, on purpose
+
+The mascot blinks every few seconds, and its eyes follow your pointer when it is nearby. Those are
+constant and cost nothing.
+
+Everything larger is tied to something real, so the movement carries information instead of
+becoming wallpaper:
+
+- the head **hops once** each time a session finishes a step, so you can see work happening;
+- it **bounces three times** when a decision starts waiting, then stops — the lime glow is what
+  persists, because something that bounces until you answer is something you learn to ignore.
+
+Turning on **Reduce Motion** in System Settings keeps the blink and drops the hop and the bounce.
 
 ## The one permission macOS asks for
 
@@ -122,8 +142,8 @@ It has the exact commands, what success looks like, and the steps only the perso
 4. For a permission prompt or a question, the hook **holds the connection open**. When you click
    Allow, Deny, or an answer, the decision travels back down that same connection and Claude Code
    acts on it.
-5. That same moment puts the widget back on screen if you had hidden it, so a held-open prompt
-   cannot sit unanswered behind a hidden window.
+5. That same moment grows the face into a peek and puts it back on screen if you had hidden it, so
+   a held-open prompt cannot sit unanswered behind a hidden window.
 
 **Nothing leaves your Mac.** There is no network code, no server and no account. The socket is
 readable only by you.
@@ -151,6 +171,8 @@ Claude Code behaves exactly as if no hook were installed.
 | `Sources/Running.swift` | Finds sessions that were already running when the app started |
 | `Sources/Jumper.swift` | Brings a session's terminal tab to the front |
 | `Sources/HotKeys.swift` | The show / hide keyboard shortcut |
+| `Sources/Puck.swift` | The resting face and the one-decision peek |
+| `Sources/Mascot.swift` | The mascot and its motion (blink, hop, bounce) |
 | `Sources/Snapshot.swift` | Renders the demo states used for the screenshots above |
 | `hook/rollcall-send.c` | The hook-side sender |
 | `install.sh` | Runs the three scripts below in order, then checks the result |
@@ -167,11 +189,13 @@ No package manager, no Xcode project, no dependencies: only Apple's Swift and C 
 ./build.sh                                    # rebuild (restarts the background copy if installed)
 build/RollCall.app/Contents/MacOS/RollCall --running      # list sessions it would pick up
 build/RollCall.app/Contents/MacOS/RollCall --selftest     # print what each button sends back
-build/RollCall.app/Contents/MacOS/RollCall --snapshot idle out.png   # one demo state to a PNG
+build/RollCall.app/Contents/MacOS/RollCall --snapshot peek out.png   # one demo state to a PNG
 kill -USR1 $(pgrep -x RollCall)               # dump live state to ~/.rollcall/state.txt
 ```
 
-Snapshot states are `list`, `detail`, `permission`, `question`, `idle` (active sessions with idle
-ones hidden), `idle-all` (the same list unfiltered) and `quiet` (nothing running at all). Their
-sessions are invented and never read your real ones, so the screenshots in this README can be
-regenerated without showing anyone's work.
+Snapshot states are `puck` (the resting face), `peek` (one decision), `list`, `detail`,
+`permission`, `question`, `question-long` (the worst case the question tool allows — four long
+options across two questions), `idle` (active sessions with idle ones hidden), `idle-all` (the
+same list unfiltered), `quiet` (nothing running) and `empty` (first launch). Their sessions are
+invented and never read your real ones, so the screenshots in this README can be regenerated
+without showing anyone's work.

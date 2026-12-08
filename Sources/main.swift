@@ -6,7 +6,12 @@ import SwiftUI
 /// 1. Claude Code hooks run `~/.rollcall/rollcall-send`, which sends each event to our Unix socket.
 /// 2. `Store` turns events into session cards.
 /// 3. Clicking Allow / Deny / an answer sends the decision back down the hook's own connection.
-/// 4. When any session needs a decision, the panel comes back on screen even if it was hidden.
+/// 4. When any session needs a decision, the widget comes back on screen even if it was hidden.
+///
+/// The widget has three sizes, and the window follows whichever one the content asks for:
+/// a 44 pt **puck** at rest, a **peek** holding the one session that needs a decision, and
+/// the full **panel**. It grows from its top-right corner, so it expands left and down from
+/// wherever you parked it.
 
 final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -30,11 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onMessage = { [weak self] m in self?.store.handle(conn: m.conn, headers: m.headers, body: m.body) }
         server.onGone = { [weak self] id in self?.store.connectionGone(id) }
         store.reply = { [weak self] conn, text in self?.server.reply(conn, text) }
-        store.onHide = { [weak self] in self?.panel.orderOut(nil) }
+        store.onHide = { [weak self] in self?.hidePanel() }
         // A decision is waiting: show the panel again. `orderFrontRegardless` on a
         // non-activating panel does not steal focus, so it never interrupts typing.
-        store.onAttention = { [weak self] in self?.panel.orderFrontRegardless() }
-        store.onHeight = { [weak self] h in self?.setHeight(h) }
+        store.onAttention = { [weak self] in
+            self?.panel.orderFrontRegardless()
+            self?.syncClock()
+        }
+        store.onSize = { [weak self] size in self?.setSize(size) }
 
         do {
             try server.start()
@@ -51,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         buildPanel()
+        watchPointer()
+        syncClock()
         widgetKeyOK = HotKeys.register(.widget) { [weak self] in self?.toggleWidget() }
         buildStatusItem()
 
@@ -84,8 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func buildPanel() {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let h: CGFloat = 120
-        let frame = NSRect(x: screen.maxX - Theme.width - 16, y: screen.maxY - h - 12, width: Theme.width, height: h)
+        // Opens as the puck; the content tells us the moment it wants to be anything bigger.
+        let side = Theme.puck
+        let frame = NSRect(x: screen.maxX - side - 16, y: screen.maxY - side - 12, width: side, height: side)
         panel = FloatingPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         panel.level = .floating
@@ -102,45 +113,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
     }
 
-    /// Resize to fit the content, keeping the top-right corner where it is.
-    private func setHeight(_ height: CGFloat) {
-        guard let panel = panel, height > 1 else { return }
-        let maxH = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
-        let h = min(height, maxH - 24)
+    /// Follow the content in both axes, keeping the top-right corner pinned, so the widget
+    /// grows left and down from wherever it is parked rather than jumping to a fixed place.
+    private func setSize(_ size: CGSize) {
+        guard let panel = panel, size.width > 1, size.height > 1 else { return }
+        let vis = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let w = min(size.width, max(120, vis.width - 24))
+        let h = min(size.height, max(120, vis.height - 24))
         var f = panel.frame
-        guard abs(f.height - h) > 0.5 else { return }
-        f.origin.y = f.maxY - h
-        f.size.height = h
+        guard abs(f.width - w) > 0.5 || abs(f.height - h) > 0.5 else { return }
+        let right = f.maxX, top = f.maxY
+        f.size = CGSize(width: w, height: h)
+        f.origin = CGPoint(x: right - w, y: top - h)
+        if !vis.isEmpty {   // never let a grown widget walk off the screen
+            f.origin.x = min(max(f.origin.x, vis.minX + 8), vis.maxX - w - 8)
+            f.origin.y = min(max(f.origin.y, vis.minY + 8), vis.maxY - h - 8)
+        }
         panel.setFrame(f, display: true)
         panel.invalidateShadow()
     }
+
+    /// The puck's eyes lean toward the pointer. Only the app delegate knows where the
+    /// window actually is, so the tracking lives here and the view just reads `store.look`.
+    private func watchPointer() {
+        let update: (NSEvent) -> Void = { [weak self] _ in
+            guard let self = self, let panel = self.panel,
+                  self.store.surface == .puck, panel.isVisible else { return }
+            let p = NSEvent.mouseLocation
+            let c = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+            let far = hypot(p.x - c.x, p.y - c.y) > 220
+            let v = far ? 0 : max(-1, min(1, (p.x - c.x) / 90))
+            if abs(v - self.store.look) > 0.04 { self.store.look = v }
+        }
+        mouseMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: update),
+            NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { update($0); return $0 },
+        ].compactMap { $0 }
+    }
+
+    private var mouseMonitors: [Any] = []
+
+    /// The motion clock only ticks while something is on screen to animate.
+    private func syncClock() { MotionClock.shared.running(panel?.isVisible ?? false) }
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(systemSymbolName: "person.3.fill", accessibilityDescription: "Roll Call")
         let menu = NSMenu()
-        let toggle = widgetKeyOK ? "Show / Hide Roll Call  (\(Shortcut.widget.label))" : "Show / Hide Roll Call"
+        let toggle = widgetKeyOK ? "Face / Full List  (\(Shortcut.widget.label))" : "Face / Full List"
         menu.addItem(withTitle: toggle, action: #selector(toggleWidget), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Show Roll Call", action: #selector(showPanel), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Hide Roll Call", action: #selector(hidePanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Roll Call", action: #selector(showPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Hide Completely", action: #selector(hidePanel), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Roll Call", action: #selector(quit), keyEquivalent: "q").target = self
         statusItem.menu = menu
     }
 
-    /// Show the widget with every session listed, or hide it.
+    /// ⌃⇧R moves between the puck and the full list. The puck is the resting state now,
+    /// so hiding Roll Call altogether is a menu item rather than the shortcut.
     @objc func toggleWidget() {
-        if panel.isVisible {
-            panel.orderOut(nil)
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        } else if store.surface == .panel {
+            store.surface = .puck
         } else {
             store.selected = nil
-            store.collapsed = false
-            panel.orderFrontRegardless()
+            store.surface = .panel
         }
+        syncClock()
     }
-    @objc func showPanel() { panel.orderFrontRegardless() }
-    @objc func hidePanel() { panel.orderOut(nil) }
+
+    @objc func showPanel() {
+        panel.orderFrontRegardless()
+        store.surface = .panel
+        syncClock()
+    }
+
+    @objc func hidePanel() {
+        panel.orderOut(nil)
+        syncClock()
+    }
     @objc func quit() { NSApp.terminate(nil) }
 }
 

@@ -4,6 +4,14 @@ import Foundation
 // MARK: - Data
 
 enum Phase { case working, idle, done, permission, question }
+
+/// How much of Roll Call is on screen. The puck is the resting state: the widget is
+/// always present, but at 44 x 44 instead of 348 x 400.
+enum Surface {
+    case puck     // the face alone
+    case peek     // one card — the session that needs a decision, and nothing else
+    case panel    // the full list
+}
 enum StepKind { case terminal, edit, read, search, web, agent, other }
 enum StepState { case running, done, failed }
 
@@ -43,6 +51,10 @@ struct QuestionPrompt {
 struct SessionState: Identifiable {
     let id: String
     var colorIndex: Int
+    /// Fixed per session, so two faces never blink on the same beat.
+    var seed: Double = 0
+    /// Bumped every time a step finishes; the mascot hops once per change.
+    var bobTick = 0
     var cwd = ""
     var customTitle: String?
     var prompt = ""
@@ -99,9 +111,16 @@ struct SessionState: Identifiable {
 /// Holds every session the widget knows about and turns hook events into state.
 /// Main thread only.
 final class Store: ObservableObject {
+    @Published var surface: Surface = .puck
+    /// Which session the peek is showing.
+    @Published var peekID: String?
+    /// True while the pointer is over the widget. Freezes row order so a card never
+    /// moves out from under the cursor between aiming at it and clicking.
+    @Published var pointerInside = false { didSet { frozen = pointerInside ? ordered().map(\.id) : nil } }
+    private var frozen: [String]?
+
     @Published var sessions: [SessionState] = []
     @Published var selected: String?
-    @Published var collapsed = false
     @Published var soundOn = true
 
     /// false (the default) lists only active sessions; true also lists the idle ones.
@@ -118,18 +137,46 @@ final class Store: ObservableObject {
     var onHide: (() -> Void)?
     /// Called when a session needs a decision, so the window can be put back on screen.
     var onAttention: (() -> Void)?
-    var onHeight: ((CGFloat) -> Void)?
+    /// The content's measured size, so the window can follow it in both axes.
+    var onSize: ((CGSize) -> Void)?
+    /// −1…1: how far the puck's eyes lean toward the pointer. Set by the app delegate,
+    /// which is the only thing that knows where the window is on screen.
+    @Published var look: CGFloat = 0
     var frontmostBundle: () -> String = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
 
     private var created = 0
 
     func session(_ id: String) -> SessionState? { sessions.first { $0.id == id } }
 
-    /// The sessions the widget lists, after the Active / All filter.
-    var visibleSessions: [SessionState] { showAll ? sessions : sessions.filter { $0.isActive } }
+    /// The sessions the widget lists: filtered, then needs-you first.
+    var visibleSessions: [SessionState] { ordered() }
 
     /// How many sessions the filter is hiding right now.
-    var hiddenCount: Int { showAll ? 0 : sessions.count - visibleSessions.count }
+    var hiddenCount: Int { showAll ? 0 : sessions.count - sessions.filter { $0.isActive }.count }
+
+    /// Everyone waiting on a decision, in the order they asked.
+    var waiting: [SessionState] { sessions.filter { $0.needsAttention } }
+
+    private func rank(_ s: SessionState) -> Int {
+        if s.needsAttention { return 0 }
+        if s.phase == .working { return 1 }
+        if s.phase == .done { return 2 }
+        return 3
+    }
+
+    private func ordered() -> [SessionState] {
+        let base = showAll ? sessions : sessions.filter { $0.isActive }
+        if let f = frozen {
+            // Hold the order the pointer arrived to; anything new goes on the end.
+            return base.sorted { (f.firstIndex(of: $0.id) ?? .max) < (f.firstIndex(of: $1.id) ?? .max) }
+        }
+        return base.enumerated()
+            .sorted { a, b in
+                rank(a.element) == rank(b.element) ? a.offset < b.offset
+                                                   : rank(a.element) < rank(b.element)
+            }
+            .map(\.element)
+    }
 
     // MARK: Events from hooks
 
@@ -152,7 +199,7 @@ final class Store: ObservableObject {
         var idx = sessions.firstIndex { $0.id == sid }
         if idx == nil {
             guard creates.contains(event) else { return }
-            sessions.append(SessionState(id: sid, colorIndex: created))
+            sessions.append(SessionState(id: sid, colorIndex: created, seed: Self.seed(sid)))
             created += 1
             idx = sessions.count - 1
         }
@@ -229,6 +276,7 @@ final class Store: ObservableObject {
             let id = obj["tool_use_id"] as? String
             if let k = s.steps.lastIndex(where: { id != nil ? $0.id == id : $0.state == .running }) {
                 s.steps[k].state = failed ? .failed : .done
+                s.bobTick &+= 1   // one hop per finished step: motion that means something
             }
             if tool == "Bash" {
                 s.termOut = failed ? Self.tail(obj["error"] as? String ?? "failed")
@@ -287,9 +335,32 @@ final class Store: ObservableObject {
     ///
     /// A session needing a decision is never idle, so the Active filter cannot hide it.
     private func reveal(for sid: String) {
-        collapsed = false
         if let open = selected, open != sid { selected = nil }
+        // A decision needs one card, not the whole list. Only grow to a peek; if the
+        // panel is already open, leave it open.
+        if surface == .puck {
+            surface = .peek
+            peekID = sid
+        }
         onAttention?()
+    }
+
+    /// Called after a prompt is dealt with: move the peek on to whoever is next, or
+    /// shrink back to the puck when nobody is waiting.
+    private func settle() {
+        guard surface == .peek else { return }
+        if let id = peekID, let s = session(id), s.needsAttention { return }
+        if let next = waiting.first {
+            peekID = next.id
+        } else {
+            surface = .puck
+            peekID = nil
+        }
+    }
+
+    /// A stable number per session id, so a face keeps its blink phase for its whole life.
+    static func seed(_ id: String) -> Double {
+        Double(abs(id.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xFFFF }) % 1000) / 1000
     }
 
     /// The hook holding a prompt went away (answered elsewhere, timed out, session killed).
@@ -307,6 +378,7 @@ final class Store: ObservableObject {
                 sessions[i].status = "Working…"
             }
         }
+        settle()
     }
 
     // MARK: Actions from the widget
@@ -322,6 +394,7 @@ final class Store: ObservableObject {
             sessions[i].phase = .working
             sessions[i].status = allow ? "Working…" : "Permission denied"
         }
+        settle()
     }
 
     func answer(_ sid: String, selections: [Int: [String]]) {
@@ -338,6 +411,7 @@ final class Store: ObservableObject {
         sessions[i].note = "Using “\(first)”"
         sessions[i].phase = .working
         sessions[i].status = "Working…"
+        settle()
     }
 
     /// Hand the prompt back to the terminal / VS Code and bring that window forward.
@@ -351,6 +425,7 @@ final class Store: ObservableObject {
             reply?(q.conn, "")
         }
         Jumper.jump(to: sessions[i])
+        settle()
     }
 
     func jump(_ sid: String) {
@@ -360,7 +435,7 @@ final class Store: ObservableObject {
     /// Add cards for sessions that were already running before Roll Call started.
     func restore(_ found: [Running.Found]) {
         for f in found where session(f.id) == nil {
-            var s = SessionState(id: f.id, colorIndex: created)
+            var s = SessionState(id: f.id, colorIndex: created, seed: Self.seed(f.id))
             created += 1
             s.cwd = f.cwd
             s.customTitle = f.name
@@ -380,6 +455,8 @@ final class Store: ObservableObject {
         if let q = sessions[i].question { reply?(q.conn, "") }
         sessions.remove(at: i)
         if selected == sid { selected = nil }
+        if peekID == sid { peekID = nil }
+        settle()
     }
 
     // MARK: Plan (todo / task) tools

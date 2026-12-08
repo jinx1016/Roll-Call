@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 
 /// Renders the widget with made-up sessions to a PNG
-/// (`RollCall --snapshot list|detail|permission|question|idle|idle-all|quiet|collapsed|empty out.png`).
+/// (`RollCall --snapshot list|detail|permission|question|peek|puck|idle|idle-all|quiet|empty out.png`).
 /// Only used to check the look of the UI; it never touches real sessions.
 enum Snapshot {
     static func demoStore(_ state: String) -> Store {
         let store = Store()
         store.soundOn = false
         store.remembersFilter = false
+        store.surface = .panel   // most states are of the full list
         store.showAll = false   // not whatever this machine remembers, so snapshots stay stable
         store.frontmostBundle = { "" }
 
@@ -51,9 +52,13 @@ enum Snapshot {
         feed("docs-site", "PreToolUse", ["tool_name": "Write", "tool_use_id": "d1", "tool_input": ["file_path": "/x/setup.md"]])
 
         switch state {
-        case "permission":
+        case "permission", "peek":
             feed("deploy-scripts", "PermissionRequest",
                  ["tool_name": "Bash", "tool_input": ["command": "./deploy.sh --dry-run"]], wait: true, conn: 1)
+            if state == "peek" {
+                store.surface = .peek
+                store.peekID = store.sessions.first { $0.needsAttention }?.id
+            }
         case "question":
             feed("web-app", "PreToolUse", ["tool_name": "AskUserQuestion", "tool_input": ["questions": [[
                 "header": "Scope", "question": "Which pages should I review?", "multiSelect": false,
@@ -62,8 +67,8 @@ enum Snapshot {
         case "empty":
             // Nothing has ever reported in: the very first launch.
             store.sessions.removeAll()
-        case "collapsed":
-            store.collapsed = true
+        case "puck":
+            store.surface = .puck
         case "quiet":
             // Every session open but idle — the state the Active filter has to explain.
             feed("old-branch", "SessionStart")
@@ -74,6 +79,16 @@ enum Snapshot {
             feed("old-branch", "SessionStart")
             feed("archive-tool", "SessionStart")
             store.showAll = state == "idle-all"
+        case "question-long":
+            // The worst case the tool actually allows: four long labels across two questions.
+            feed("web-app", "PreToolUse", ["tool_name": "AskUserQuestion", "tool_input": ["questions": [
+                ["header": "Scope", "question": "Which migration path?", "multiSelect": false,
+                 "options": [["label": "Use the existing migration script (Recommended)"],
+                             ["label": "Write a fresh one"], ["label": "Skip migrations for now"],
+                             ["label": "Ask me again after the schema lands"]]],
+                ["header": "Depth", "question": "How carefully should I review it?", "multiSelect": false,
+                 "options": [["label": "Skim for obvious breakage"], ["label": "Line by line"]]],
+            ]]], wait: true, conn: 3)
         case "detail":
             store.selected = "api-server"
         default:
@@ -102,7 +117,9 @@ enum Snapshot {
 
     static func render(state: String, to path: String) {
         let store = demoStore(state)
-        let view = RootView(store: store).frame(width: Theme.width).padding(20).background(Color(hex: 0x0E0E10))
+        // The puck sizes itself; everything else is 348 wide.
+        let w = store.surface == .puck ? Theme.puck : Theme.width
+        let view = RootView(store: store).frame(width: w).padding(20).background(Color(hex: 0x0E0E10))
         let host = NSHostingView(rootView: view)
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
