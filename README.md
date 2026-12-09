@@ -15,7 +15,9 @@ tab.
 
 ## Install
 
-You need a Mac with Apple Silicon, macOS 14 or later, and Claude Code.
+You need a Mac with **Apple Silicon**, **macOS 14 or later**, and **Claude Code** already working.
+
+**1. Run this.**
 
 ```sh
 git clone https://github.com/jinx1016/Roll-Call.git
@@ -23,18 +25,25 @@ cd Roll-Call
 ./install.sh
 ```
 
-That one command builds the app, connects it to Claude Code, and starts it. It takes about a
-minute, never asks for your password, and ends with `Roll Call is installed and running.`
+It builds the app, connects it to Claude Code, and sets it to start at login. About a minute, it
+never asks for your password, and it ends with `Roll Call is installed and running.`
 
-Two things to do afterwards:
+**2. Restart any Claude Code session you already had open.** A session connects to Roll Call only
+when it starts, so ones already running will not show up until you restart them.
 
-1. **Restart any Claude Code session that was already open.** A session only connects to Roll
-   Call when it starts.
-2. **Keep the `Roll-Call` folder.** The app runs from it. If you move the folder, run
-   `./install.sh` again.
+**3. Check it worked.** Press `⌃⇧R` (control-shift-R). The widget opens at the top right of your
+screen. Press it again and it shrinks back to its resting face — a small icon about the size of a
+menu-bar item, easy to miss on purpose.
 
-If the installer says Apple's command line tools are missing, run `xcode-select --install`, finish
-the window that opens, and run `./install.sh` again.
+Then give a session something to do. The face grows into a strip showing what it is working on,
+and that is Roll Call working.
+
+**Keep the `Roll-Call` folder.** The app runs from it. If you move it, run `./install.sh` again
+from the new location.
+
+**If something looks wrong,** run `./install.sh check` — it says which parts are in place and
+changes nothing. If the installer stopped because Apple's command line tools are missing, run
+`xcode-select --install`, finish the window that opens, and run `./install.sh` again.
 
 ## Use
 
@@ -212,3 +221,7 @@ options across two questions), `idle` (active sessions with idle ones hidden), `
 same list unfiltered), `quiet` (nothing running) and `empty` (first launch). Their sessions are
 invented and never read your real ones, so the screenshots in this README can be regenerated
 without showing anyone's work.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
