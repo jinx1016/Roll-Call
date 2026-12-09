@@ -303,7 +303,7 @@ struct HeaderButtons: View {
             }
             IconButton(symbol: store.soundOn ? "speaker.wave.2.fill" : "speaker.slash.fill",
                        help: store.soundOn ? "Mute" : "Unmute") { store.soundOn.toggle() }
-            IconButton(symbol: "minus", help: "Shrink to the face") { store.surface = .puck }
+            IconButton(symbol: "minus", help: "Shrink to the face") { store.shrinkToPuck() }
         }
     }
 }
@@ -537,7 +537,7 @@ struct DetailView: View {
                 Spacer(minLength: 0)
                 Text(s.progress.count).font(.system(size: 11.5, weight: .heavy)).foregroundColor(Theme.dim2)
                 IconButton(symbol: "arrow.up.right.square", help: "Go to its terminal tab") { store.jump(s.id) }
-                IconButton(symbol: "minus", help: "Shrink to the face") { store.surface = .puck }
+                IconButton(symbol: "minus", help: "Shrink to the face") { store.shrinkToPuck() }
             }
             .frame(height: 22)
 

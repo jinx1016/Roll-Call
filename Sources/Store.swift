@@ -55,6 +55,8 @@ struct SessionState: Identifiable {
     var seed: Double = 0
     /// Bumped every time a step finishes; the mascot hops once per change.
     var bobTick = 0
+    /// When this session last started working or asking. The widget follows the newest.
+    var activeAt = Date.distantPast
     var cwd = ""
     var customTitle: String?
     var prompt = ""
@@ -83,6 +85,9 @@ struct SessionState: Identifiable {
     /// Is anything going on in this session? False only for one sitting at "Ready": no turn in
     /// flight and nothing waiting for you. These are the sessions the Active filter hides.
     var isActive: Bool { phase != .idle }
+
+    /// Doing something right now, or waiting on you. `.done` is finished, not busy.
+    var isBusy: Bool { phase == .working || needsAttention }
 
     var isVSCodeFamily: Bool {
         let b = bundle.lowercased()
@@ -116,7 +121,12 @@ final class Store: ObservableObject {
     @Published var peekID: String?
     /// True while the pointer is over the widget. Freezes row order so a card never
     /// moves out from under the cursor between aiming at it and clicking.
-    @Published var pointerInside = false { didSet { frozen = pointerInside ? ordered().map(\.id) : nil } }
+    @Published var pointerInside = false {
+        didSet {
+            frozen = pointerInside ? ordered().map(\.id) : nil
+            if !pointerInside { autoSurface() }   // apply anything we held back
+        }
+    }
     private var frozen: [String]?
 
     @Published var sessions: [SessionState] = []
@@ -159,6 +169,16 @@ final class Store: ObservableObject {
 
     /// Everyone waiting on a decision, in the order they asked.
     var waiting: [SessionState] { sessions.filter { $0.needsAttention } }
+
+    /// Any session working or waiting on you. When this goes false the widget shrinks
+    /// back to the face.
+    var busyNow: Bool { sessions.contains { $0.isBusy } }
+
+    /// The one session the widget should be showing: whoever is waiting on you, else
+    /// whoever started working most recently.
+    var focus: SessionState? {
+        waiting.first ?? sessions.filter { $0.phase == .working }.max { $0.activeAt < $1.activeAt }
+    }
 
     private func rank(_ s: SessionState) -> Int {
         if s.needsAttention { return 0 }
@@ -326,7 +346,9 @@ final class Store: ObservableObject {
             break
         }
 
+        if s.isBusy && !sessions[i].isBusy { s.activeAt = Date() }
         sessions[i] = s
+        autoSurface()
         if alert {
             if soundOn { NSSound(named: "Glass")?.play() }
             reveal(for: sid)
@@ -338,6 +360,7 @@ final class Store: ObservableObject {
     ///
     /// A session needing a decision is never idle, so the Active filter cannot hide it.
     private func reveal(for sid: String) {
+        heldPuck = false   // a decision always comes back, however you left things
         if let open = selected, open != sid { selected = nil }
         // A decision needs one card, not the whole list. Only grow to a peek; if the
         // panel is already open, leave it open.
@@ -355,10 +378,85 @@ final class Store: ObservableObject {
         if let id = peekID, let s = session(id), s.needsAttention { return }
         if let next = waiting.first {
             peekID = next.id
+        } else if busyNow {
+            peekID = focus?.id
         } else {
-            surface = .puck
-            peekID = nil
+            scheduleCollapse()
         }
+    }
+
+    /// Follow the work: grow to show whichever session is active, and shrink back to the
+    /// face once nothing is. Called after every event.
+    ///
+    /// Two things it will not do: move the surface while the pointer is over the widget,
+    /// and pull you out of the full list once you have opened it yourself — only the
+    /// shrink applies there, and only when everything has gone quiet.
+    private func autoSurface() {
+        guard !pointerInside else { return }
+        // You shrank it yourself while work was running: respect that, and start
+        // following the work again only once everything has gone quiet.
+        if heldPuck {
+            if !busyNow { heldPuck = false }
+            return
+        }
+        if busyNow {
+            collapseWork?.cancel()
+            collapseWork = nil
+            guard let f = focus else { return }
+            switch surface {
+            case .puck:
+                surface = .peek
+                peekID = f.id
+            case .peek:
+                // Follow a newly active session, unless the one on show is waiting on you.
+                let held = peekID.flatMap { session($0)?.needsAttention } ?? false
+                if !held { peekID = f.id }
+            case .panel:
+                break   // you opened it; it stays open
+            }
+        } else {
+            scheduleCollapse()
+        }
+    }
+
+    /// Shrink after a breath, so a session moving between two tool calls does not make
+    /// the widget flicker shut and open again.
+    private func scheduleCollapse() {
+        guard surface != .puck, collapseWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.collapseWork = nil
+            guard !self.busyNow, !self.pointerInside else { return }
+            self.surface = .puck
+            self.peekID = nil
+            self.selected = nil
+        }
+        collapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+    }
+
+    private var collapseWork: DispatchWorkItem?
+    private var heldPuck = false
+
+    /// Open the full list because you asked. Clears the manual-shrink hold, so the widget
+    /// goes back to following the work once you are done with the list.
+    func openPanel() {
+        collapseWork?.cancel()
+        collapseWork = nil
+        heldPuck = false
+        selected = nil
+        surface = .panel
+    }
+
+    /// Shrink because you asked, not because the work stopped. Stays shrunk until the
+    /// work finishes — or until a session needs a decision, which always surfaces.
+    func shrinkToPuck() {
+        collapseWork?.cancel()
+        collapseWork = nil
+        heldPuck = true
+        selected = nil
+        peekID = nil
+        surface = .puck
     }
 
     /// A stable number per session id, so a face keeps its blink phase for its whole life.

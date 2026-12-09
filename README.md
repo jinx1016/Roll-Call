@@ -39,8 +39,19 @@ the window that opens, and run `./install.sh` again.
 ## Use
 
 Roll Call rests as a **44 pt face** at the top right of your screen and starts by itself when you
-log in. It grows only when there is something to show: a **peek** holding the one session that
-needs a decision, or the **full list** when you ask for it.
+log in. It grows only when there is something to show, and shrinks back when there is not.
+
+| What is happening | What you see |
+|---|---|
+| Nothing running | The face, eyes shut |
+| A session is working | A one-line strip: which session, what it is doing, how far along |
+| A session needs a decision | That session's card, its prompt, and the buttons to answer |
+| You clicked the face, or pressed `⌃⇧R` | The full list |
+| Everything went quiet | Back to the face, after a couple of seconds |
+
+It follows the work: when another session starts, the strip switches to that one. Shrink it
+yourself with `⌃⇧R` and it stays shrunk until the work finishes — except for a decision, which
+always comes back.
 
 | You want to | Do this |
 |---|---|
@@ -53,6 +64,7 @@ needs a decision, or the **full list** when you ask for it.
 | Take a card off the list | Click `✕` on the card, then **Close**. The session keeps running |
 | Open the full list | Click the face, or press `⌃⇧R` |
 | Shrink back to the face | Press `⌃⇧R` again, or the `−` button in the header |
+| Keep it out of the way while you work | Shrink it; it will not reopen itself until the work stops |
 | Move it | Drag the face anywhere. It grows from wherever you park it |
 | See the idle sessions too | Click the filter button (the first one in the header) |
 | Mute the sounds | The speaker button in the header |
@@ -193,7 +205,8 @@ build/RollCall.app/Contents/MacOS/RollCall --snapshot peek out.png   # one demo 
 kill -USR1 $(pgrep -x RollCall)               # dump live state to ~/.rollcall/state.txt
 ```
 
-Snapshot states are `puck` (the resting face), `peek` (one decision), `list`, `detail`,
+Snapshot states are `puck` (the resting face), `peek` (one decision), `peek-working` (the
+activity strip), `list`, `detail`,
 `permission`, `question`, `question-long` (the worst case the question tool allows — four long
 options across two questions), `idle` (active sessions with idle ones hidden), `idle-all` (the
 same list unfiltered), `quiet` (nothing running) and `empty` (first launch). Their sessions are

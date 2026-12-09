@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Renders the widget with made-up sessions to a PNG
-/// (`RollCall --snapshot list|detail|permission|question|peek|puck|idle|idle-all|quiet|empty out.png`).
+/// (`RollCall --snapshot puck|peek|peek-working|list|detail|permission|question|question-long|idle|idle-all|quiet|empty out.png`).
 /// Only used to check the look of the UI; it never touches real sessions.
 enum Snapshot {
     static func demoStore(_ state: String) -> Store {
@@ -79,6 +79,10 @@ enum Snapshot {
             feed("old-branch", "SessionStart")
             feed("archive-tool", "SessionStart")
             store.showAll = state == "idle-all"
+        case "peek-working":
+            // No prompt, just work in progress: the strip that says which session and how far.
+            store.surface = .peek
+            store.peekID = store.sessions.first { $0.title == "api-server" }?.id
         case "question-long":
             // The worst case the tool actually allows: four long labels across two questions.
             feed("web-app", "PreToolUse", ["tool_name": "AskUserQuestion", "tool_input": ["questions": [

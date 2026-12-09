@@ -67,7 +67,7 @@ struct PuckView: View {
         .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hovering)
         .contentShape(Circle())
         .onHover { hovering = $0 }
-        .onTapGesture { store.surface = .panel }
+        .onTapGesture { store.openPanel() }
         .help(waiting > 0 ? "\(waiting) session\(waiting == 1 ? "" : "s") waiting on you — click to open"
                           : "Roll Call — click to open")
         .accessibilityLabel(waiting > 0 ? "Roll Call, \(waiting) waiting on you" : "Roll Call")
@@ -77,15 +77,16 @@ struct PuckView: View {
 
 // MARK: - Peek
 
-/// One card, no header, no list: the smallest thing that can hold a decision.
+/// One card, no header, no list: the smallest thing that can show what is going on.
 ///
-/// A permission does not need the whole widget — it needs the one session that asked.
-/// The chevron grows it into the full panel for the times you do want the list.
+/// Two jobs. A permission does not need the whole widget — it needs the one session that
+/// asked. And while a session is simply working, this is the strip that says which one and
+/// how far along. The chevron grows it into the full panel for the times you want the list.
 struct PeekView: View {
     @ObservedObject var store: Store
 
     private var session: SessionState? {
-        store.peekID.flatMap { store.session($0) } ?? store.waiting.first
+        store.peekID.flatMap { store.session($0) } ?? store.focus
     }
 
     var body: some View {
@@ -96,17 +97,32 @@ struct PeekView: View {
                            seed: s.seed, bob: s.bobTick, alert: s.needsAttention)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(s.title).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                        Text(s.status).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.lime).lineLimit(1)
+                        Text(s.note ?? s.status)
+                            .font(.system(size: 11.5, weight: s.needsAttention ? .bold : .regular))
+                            .foregroundColor(s.needsAttention ? Theme.lime : Theme.dim)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 6)
-                    if store.waiting.count > 1 {
-                        Text("+\(store.waiting.count - 1)")
-                            .font(.system(size: 11, weight: .heavy)).foregroundColor(.black)
+                    let others = s.needsAttention ? store.waiting.count - 1
+                                                  : store.sessions.filter { $0.isBusy && $0.id != s.id }.count
+                    if others > 0 {
+                        Text("+\(others)")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(s.needsAttention ? .black : .white.opacity(0.75))
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.lime))
+                            .background(Capsule().fill(s.needsAttention ? Theme.lime : Color.white.opacity(0.12)))
+                    }
+                    if !s.needsAttention {
+                        HStack(spacing: 6) {
+                            if !s.todos.isEmpty {
+                                Text(s.progress.count).font(.system(size: 11.5, weight: .heavy))
+                                    .foregroundColor(.white.opacity(0.8))
+                            }
+                            ProgressRing(fraction: s.todos.isEmpty ? nil : s.progress.fraction)
+                        }
                     }
                     IconButton(symbol: "chevron.up.chevron.down", help: "Show every session", filled: true) {
-                        store.surface = .panel
+                        store.openPanel()
                     }
                 }
                 .padding(.leading, 2)
@@ -119,7 +135,10 @@ struct PeekView: View {
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.bg.opacity(0.98)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.lime, lineWidth: 1.5))
+            // Lime only means "answer me". A session merely working gets the ordinary edge.
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(s.needsAttention ? Theme.lime : Color.white.opacity(0.09),
+                        lineWidth: s.needsAttention ? 1.5 : 1))
         } else {
             // The prompt went away while we were growing: fall back rather than show a blank.
             Color.clear.frame(width: 1, height: 1).onAppear { store.surface = .puck }

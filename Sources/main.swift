@@ -184,17 +184,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !panel.isVisible {
             panel.orderFrontRegardless()
         } else if store.surface == .panel {
-            store.surface = .puck
+            store.shrinkToPuck()
         } else {
-            store.selected = nil
-            store.surface = .panel
+            store.openPanel()
         }
         syncClock()
     }
 
     @objc func showPanel() {
         panel.orderFrontRegardless()
-        store.surface = .panel
+        store.openPanel()
         syncClock()
     }
 
