@@ -67,6 +67,19 @@ enum Snapshot {
         case "empty":
             // Nothing has ever reported in: the very first launch.
             store.sessions.removeAll()
+        case "search":
+            // Invented sessions. `frozen` stops the index ever reading your real ones.
+            store.index.frozen = true
+            let day = 86_400.0
+            store.index.entries = [
+                e("Fixing the auth test suite", "/Users/demo/api-server", 0.4 * day, "Fix the failing auth tests"),
+                e("Settings page", "/Users/demo/web-app", 1.2 * day, "Add a settings page"),
+                e("Friday deploy dry run", "/Users/demo/infra/deploy-scripts", 3.0 * day, "Dry run the deploy before Friday"),
+                // No title in the transcript: the folder stands in. 23% of real sessions look like this.
+                e("", "/Users/demo/docs-site", 6.5 * day, "Rewrite the setup guide for the new installer"),
+                e("Rotated archives", "/Users/demo/log-parser", 11.0 * day, "Parse the rotated archives too"),
+                e("Backfilling created_at", "/Users/demo/migrations", 23.0 * day, "Backfill the created_at column"),
+            ]
         case "puck":
             store.surface = .puck
         case "puck-waiting":
@@ -126,17 +139,37 @@ enum Snapshot {
         }
     }
 
+    /// One invented search entry, with the lowercased fields the matcher uses filled in.
+    private static func e(_ title: String, _ cwd: String, _ ago: Double, _ prompt: String) -> SessionEntry {
+        var x = SessionEntry(id: UUID().uuidString, title: title, cwd: cwd,
+                             lastUsed: Date().addingTimeInterval(-ago), prompts: [prompt])
+        x.head = (title + " " + cwd).lowercased()
+        x.body = prompt.lowercased()
+        return x
+    }
+
     static func render(state: String, to path: String) {
         let store = demoStore(state)
         // The puck renders at exactly the size of its own window, with no padding and nothing
         // behind it. Padding would give the glow room the real window does not have, which is
         // precisely how a clipped glow shipped: every state looked right in a PNG.
+        if state == "search" {
+            // The palette is its own window, so it renders on its own, at its real width.
+            let v = PaletteView(store: store, index: store.index, close: {})
+                .frame(width: 700).fixedSize(horizontal: false, vertical: true)
+                .padding(20).background(Color(hex: 0x0E0E10))
+            renderHost(NSHostingView(rootView: v), to: path)
+            return
+        }
         let puck = store.surface == .puck
         let w = puck ? Theme.puckBox : Theme.width
         let view = RootView(store: store).frame(width: w)
             .padding(puck ? 0 : 20)
             .background(puck ? Color.clear : Color(hex: 0x0E0E10))
-        let host = NSHostingView(rootView: view)
+        renderHost(NSHostingView(rootView: view), to: path)
+    }
+
+    private static func renderHost(_ host: NSHostingView<some View>, to path: String) {
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)

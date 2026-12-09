@@ -133,6 +133,10 @@ final class Store: ObservableObject {
     @Published var selected: String?
     @Published var soundOn = true
 
+    /// Every past session, for the search window. Built in the background and cached on disk.
+    let index = SessionIndex()
+    var onSearch: (() -> Void)?
+
     /// false (the default) lists only active sessions; true also lists the idle ones.
     /// Remembered across restarts, because it is a preference and not a mode.
     @Published var showAll = UserDefaults.standard.bool(forKey: Store.showAllKey) {
@@ -547,6 +551,14 @@ final class Store: ObservableObject {
             s.status = f.busy ? "Working…" : "Ready"
             sessions.append(s)
         }
+    }
+
+    func openSearch() { onSearch?() }
+
+    /// A search result was picked: go to its tab if it is running, otherwise resume it in a new one.
+    func open(_ e: SessionEntry) {
+        if let live = session(e.id) { Jumper.jump(to: live) }
+        else { Jumper.resume(id: e.id, cwd: e.cwd) }
     }
 
     /// Cross a session off the list. This never stops the session itself.

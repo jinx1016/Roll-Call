@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var server: SocketServer!
     var panel: FloatingPanel!
     var statusItem: NSStatusItem!
+    var palette: Palette!
+    var searchKeyOK = false
     var widgetKeyOK = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -61,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildPanel()
         watchPointer()
         syncClock()
+        palette = Palette(store: store)
+        store.onSearch = { [weak self] in self?.palette.show() }
+        searchKeyOK = HotKeys.register(.search) { [weak self] in self?.palette.toggle() }
         widgetKeyOK = HotKeys.register(.widget) { [weak self] in self?.toggleWidget() }
         buildStatusItem()
 
@@ -174,6 +179,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let toggle = widgetKeyOK ? "Face / Full List  (\(Shortcut.widget.label))" : "Face / Full List"
         menu.addItem(withTitle: toggle, action: #selector(toggleWidget), keyEquivalent: "").target = self
+        // A shortcut macOS refused is worse than no shortcut: the key just does nothing and there
+        // is no way to tell that from a broken feature. Say so here, where you would go looking.
+        let find = searchKeyOK ? "Search Sessions  (\(Shortcut.search.label))" : "Search Sessions"
+        menu.addItem(withTitle: find, action: #selector(openSearch), keyEquivalent: "").target = self
+        if !searchKeyOK {
+            let note = NSMenuItem(title: "\(Shortcut.search.label) is taken by another app", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            menu.addItem(note)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Open Roll Call", action: #selector(showPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Hide Completely", action: #selector(hidePanel), keyEquivalent: "").target = self
@@ -184,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌃⇧R moves between the puck and the full list. The puck is the resting state now,
     /// so hiding Roll Call altogether is a menu item rather than the shortcut.
+    @objc func openSearch() { palette.show() }
+
     @objc func toggleWidget() {
         if !panel.isVisible {
             panel.orderFrontRegardless()
@@ -222,6 +238,18 @@ if args.contains("--running") {
     for f in Running.scan() {
         print("\(f.id) | \(f.cwd) | tty=\(f.tty) | host=\(f.bundle) | \(f.busy ? "busy" : "idle")")
     }
+    exit(0)
+}
+
+if args.contains("--index") {
+    // Build the search index and report its shape. Deliberately prints counts and timing only,
+    // never titles, folders or prompts — this runs against your real sessions.
+    let t0 = Date()
+    let entries = SessionIndex.buildForDebug()
+    let ms = Int(Date().timeIntervalSince(t0) * 1000)
+    let prompts = entries.reduce(0) { $0 + $1.prompts.count }
+    print("indexed \(entries.count) sessions, \(prompts) prompts, in \(ms) ms")
+    if let newest = entries.first { print("newest entry is \(Int(Date().timeIntervalSince(newest.lastUsed) / 3600)) h old") }
     exit(0)
 }
 
