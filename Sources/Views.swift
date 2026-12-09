@@ -188,6 +188,11 @@ struct RootView: View {
             .onPreferenceChange(SizeKey.self) { store.onSize?($0) }
             .onHover { store.pointerInside = $0 }
             .animation(.spring(response: 0.26, dampingFraction: 0.82), value: store.surface)
+            // The window grows from one edge; the content has to be glued to that same edge.
+            // Without this the content lays out from the left of an already-resized window,
+            // so clicking a puck parked on the right unfolds the panel left-to-right.
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: store.growFromRight ? .topTrailing : .topLeading)
     }
 
     @ViewBuilder private var content: some View {

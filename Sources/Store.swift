@@ -139,6 +139,9 @@ final class Store: ObservableObject {
     var onAttention: (() -> Void)?
     /// The content's measured size, so the window can follow it in both axes.
     var onSize: ((CGSize) -> Void)?
+    /// Which way the widget unfolds. The window pins that edge and the content is laid
+    /// out against it, so growing right-to-left does not look like it starts on the left.
+    @Published var growFromRight = true
     /// −1…1: how far the puck's eyes lean toward the pointer. Set by the app delegate,
     /// which is the only thing that knows where the window is on screen.
     @Published var look: CGFloat = 0

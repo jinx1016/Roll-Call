@@ -122,9 +122,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let h = min(size.height, max(120, vis.height - 24))
         var f = panel.frame
         guard abs(f.width - w) > 0.5 || abs(f.height - h) > 0.5 else { return }
-        let right = f.maxX, top = f.maxY
+
+        // Decide the direction while we are still puck-sized: unfold toward the middle of
+        // the screen, away from whichever edge the face is parked against. Once we have
+        // started growing, keep it, so the window cannot change its mind mid-animation.
+        if f.width <= Theme.puck + 1, !vis.isEmpty {
+            store.growFromRight = f.midX > vis.midX
+        }
+
+        let right = f.maxX, left = f.minX, top = f.maxY
         f.size = CGSize(width: w, height: h)
-        f.origin = CGPoint(x: right - w, y: top - h)
+        f.origin = CGPoint(x: store.growFromRight ? right - w : left, y: top - h)
         if !vis.isEmpty {   // never let a grown widget walk off the screen
             f.origin.x = min(max(f.origin.x, vis.minX + 8), vis.maxX - w - 8)
             f.origin.y = min(max(f.origin.y, vis.minY + 8), vis.maxY - h - 8)
