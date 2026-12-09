@@ -11,6 +11,7 @@ struct Shortcut {
     let label: String
 
     static let widget = Shortcut(id: 2, keyCode: UInt32(kVK_ANSI_R), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧R")
+    static let search = Shortcut(id: 1, keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧Space")
 }
 
 /// System-wide keyboard shortcuts. They work while any app is in front and need no permission.
