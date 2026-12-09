@@ -13,6 +13,11 @@ tab.
 |---|---|
 | ![A session's detail view](preview/detail.png) | ![A permission prompt answered in place](preview/permission.png) |
 
+Most of the time you see none of that. While a session is simply working, the widget is a 47 pt
+strip — which session, what it is doing, how far along, and how many others are busy:
+
+![The activity strip while a session works](preview/peek-working.png)
+
 ## Install
 
 You need a Mac with **Apple Silicon**, **macOS 14 or later**, and **Claude Code** already working.
@@ -214,13 +219,18 @@ build/RollCall.app/Contents/MacOS/RollCall --snapshot peek out.png   # one demo 
 kill -USR1 $(pgrep -x RollCall)               # dump live state to ~/.rollcall/state.txt
 ```
 
-Snapshot states are `puck` (the resting face), `peek` (one decision), `peek-working` (the
-activity strip), `list`, `detail`,
+Snapshot states are `puck` (the resting face), `puck-waiting` (the face with a session waiting on
+you), `peek` (one decision), `peek-working` (the activity strip), `list`, `detail`,
 `permission`, `question`, `question-long` (the worst case the question tool allows — four long
 options across two questions), `idle` (active sessions with idle ones hidden), `idle-all` (the
 same list unfiltered), `quiet` (nothing running) and `empty` (first launch). Their sessions are
 invented and never read your real ones, so the screenshots in this README can be regenerated
 without showing anyone's work.
+
+The two puck states render at exactly the size of the puck's own window, with no padding and
+nothing behind them. Every other state gets 20 pt of padding so it reads well in this README —
+but padding would give the puck room its real window does not have, and that is how a clipped
+glow shipped once already.
 
 ## Licence
 

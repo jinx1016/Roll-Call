@@ -69,6 +69,13 @@ enum Snapshot {
             store.sessions.removeAll()
         case "puck":
             store.surface = .puck
+        case "puck-waiting":
+            // The state that hid a clipping bug for a whole release: the glow and the hover
+            // scale draw outside the 44 pt face, so this has to render at true window size.
+            feed("api-server", "PermissionRequest",
+                 ["tool_name": "Bash", "tool_input": ["command": "./deploy.sh --dry-run"]],
+                 wait: true, conn: 1)
+            store.surface = .puck
         case "quiet":
             // Every session open but idle — the state the Active filter has to explain.
             feed("old-branch", "SessionStart")
@@ -121,9 +128,14 @@ enum Snapshot {
 
     static func render(state: String, to path: String) {
         let store = demoStore(state)
-        // The puck sizes itself; everything else is 348 wide.
-        let w = store.surface == .puck ? Theme.puck : Theme.width
-        let view = RootView(store: store).frame(width: w).padding(20).background(Color(hex: 0x0E0E10))
+        // The puck renders at exactly the size of its own window, with no padding and nothing
+        // behind it. Padding would give the glow room the real window does not have, which is
+        // precisely how a clipped glow shipped: every state looked right in a PNG.
+        let puck = store.surface == .puck
+        let w = puck ? Theme.puckBox : Theme.width
+        let view = RootView(store: store).frame(width: w)
+            .padding(puck ? 0 : 20)
+            .background(puck ? Color.clear : Color(hex: 0x0E0E10))
         let host = NSHostingView(rootView: view)
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)

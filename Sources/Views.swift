@@ -12,6 +12,11 @@ extension Color {
 enum Theme {
     static let width: CGFloat = 348
     static let puck: CGFloat = 44
+    /// The window the puck lives in. Bigger than the face on purpose: the waiting glow and the
+    /// hover scale draw *outside* the 44 pt disc, and anything outside the window is clipped by
+    /// it — which turned the glow into four lime wedges in the corners of a 44 pt square.
+    static let puckBox: CGFloat = 62
+    static var puckInset: CGFloat { (puckBox - puck) / 2 }
     static let bg = Color(hex: 0x1C1C1E)
     static let card = Color(hex: 0x28282A)
     static let hover = Color(hex: 0x323235)

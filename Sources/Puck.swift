@@ -27,9 +27,6 @@ struct PuckView: View {
         let asleep = s == nil || store.sessions.allSatisfy { $0.phase == .idle }
 
         ZStack {
-            if waiting > 0 {
-                Circle().fill(Theme.lime.opacity(0.18)).frame(width: 56, height: 56)
-            }
             Circle().fill(Theme.bg.opacity(0.95))
             Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
 
@@ -63,6 +60,17 @@ struct PuckView: View {
             }
         }
         .frame(width: Theme.puck, height: Theme.puck)
+        // The glow goes in a background, not in the ZStack. A sized child inflates a ZStack to
+        // its own size, and the stack then re-proposes that to every flexible child — so a 58 pt
+        // glow quietly grew the face, its border and the lime ring from 44 pt to 58 pt for as
+        // long as a session was waiting. A background draws behind without taking part in layout.
+        .background(
+            Circle()
+                .fill(RadialGradient(colors: [Theme.lime.opacity(0.34), Theme.lime.opacity(0)],
+                                     center: .center, startRadius: 20, endRadius: 29))
+                .frame(width: 58, height: 58)
+                .opacity(waiting > 0 ? 1 : 0)
+        )
         .scaleEffect(hovering ? 1.06 : 1)
         .animation(.spring(response: 0.2, dampingFraction: 0.7), value: hovering)
         .contentShape(Circle())
@@ -72,6 +80,9 @@ struct PuckView: View {
                           : "Roll Call — click to open")
         .accessibilityLabel(waiting > 0 ? "Roll Call, \(waiting) waiting on you" : "Roll Call")
         .accessibilityAddTraits(.isButton)
+        // Room for the glow and the hover scale to render. The margin is transparent and has no
+        // content, so it is not hit-tested and clicks in it fall through to whatever is behind.
+        .frame(width: Theme.puckBox, height: Theme.puckBox)
     }
 }
 

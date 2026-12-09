@@ -95,8 +95,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildPanel() {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         // Opens as the puck; the content tells us the moment it wants to be anything bigger.
-        let side = Theme.puck
-        let frame = NSRect(x: screen.maxX - side - 16, y: screen.maxY - side - 12, width: side, height: side)
+        let side = Theme.puckBox
+        // Offsets are to the visible face, not to the window, so the transparent margin around
+        // the puck does not push it away from the corner.
+        let frame = NSRect(x: screen.maxX - side - (16 - Theme.puckInset),
+                           y: screen.maxY - side - (12 - Theme.puckInset),
+                           width: side, height: side)
         panel = FloatingPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         panel.level = .floating
@@ -126,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Decide the direction while we are still puck-sized: unfold toward the middle of
         // the screen, away from whichever edge the face is parked against. Once we have
         // started growing, keep it, so the window cannot change its mind mid-animation.
-        if f.width <= Theme.puck + 1, !vis.isEmpty {
+        if f.width <= Theme.puckBox + 1, !vis.isEmpty {
             store.growFromRight = f.midX > vis.midX
         }
 
