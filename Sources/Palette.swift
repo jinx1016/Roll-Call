@@ -161,12 +161,18 @@ struct PaletteView: View {
             Circle().fill(store.session(e.id) != nil ? Theme.lime : Color.clear).frame(width: 6, height: 6)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(e.title).font(.system(size: 14, weight: .bold)).foregroundColor(.white).lineLimit(1)
-                    Text(e.folder.isEmpty ? "unknown folder" : e.folder)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.lime.opacity(0.9))
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                    // Nearly a quarter of real sessions have no title in their transcript, so the
+                    // folder stands in rather than leaving the row looking empty. When it does
+                    // stand in, there is no point printing it twice.
+                    let name = e.title.isEmpty ? (e.folder.isEmpty ? "untitled session" : e.folder) : e.title
+                    Text(name).font(.system(size: 14, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                    if !e.folder.isEmpty, e.folder != name {
+                        Text(e.folder)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Theme.dim2)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
                     Spacer(minLength: 0)
                     Text(Self.day.string(from: e.lastUsed)).font(.system(size: 11)).foregroundColor(Theme.dim)
                 }

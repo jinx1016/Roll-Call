@@ -77,6 +77,7 @@ always comes back.
 | Go to a session's terminal tab | Click the jump button (the arrow in a square) |
 | Take a card off the list | Click `✕` on the card, then **Close**. The session keeps running |
 | Open the full list | Click the face, or press `⌃⇧R` |
+| Find a past session | Press `⌃⇧Space`, type, press `↩` |
 | Shrink back to the face | Press `⌃⇧R` again, or the `−` button in the header |
 | Keep it out of the way while you work | Shrink it; it will not reopen itself until the work stops |
 | Move it | Drag the face anywhere. It grows from wherever you park it |
@@ -121,6 +122,26 @@ becoming wallpaper:
   persists, because something that bounces until you answer is something you learn to ignore.
 
 Turning on **Reduce Motion** in System Settings keeps the blink and drops the hop and the bounce.
+
+### Finding a session you have already had
+
+`⌃⇧Space` opens a search box over whatever you are doing. It searches every Claude Code session
+you have ever run — not just the ones open now — by title, by folder, and by the prompts you
+typed in it.
+
+![Searching past sessions](preview/search.png)
+
+Press `↩` on a result. If that session is still running, Roll Call jumps to its terminal tab. If
+it finished, Roll Call opens a new tab and resumes it with `claude --resume`, from the folder it
+started in. The lime dot marks the ones running right now.
+
+It reads `~/.claude/history.jsonl` for your prompts and the beginning and end of each transcript
+for a title, then caches what it found in `~/.rollcall/session-index.json` so it does not read
+them twice. That cache is written readable by you alone, because it holds a folder path, a title
+and the last prompt of every session you have run. Searching never opens a transcript.
+
+If `⌃⇧Space` does nothing, macOS has given it to another app. The menu bar says so, and
+**Search Sessions** in that menu opens the same window.
 
 ## The one permission macOS asks for
 
@@ -199,6 +220,8 @@ Claude Code behaves exactly as if no hook were installed.
 | `Sources/HotKeys.swift` | The show / hide keyboard shortcut |
 | `Sources/Puck.swift` | The resting face and the one-decision peek |
 | `Sources/Mascot.swift` | The mascot and its motion (blink, hop, bounce) |
+| `Sources/Index.swift` | Builds and searches the index of past sessions |
+| `Sources/Palette.swift` | The search window |
 | `Sources/Snapshot.swift` | Renders the demo states used for the screenshots above |
 | `hook/rollcall-send.c` | The hook-side sender |
 | `install.sh` | Runs the three scripts below in order, then checks the result |
@@ -215,12 +238,14 @@ No package manager, no Xcode project, no dependencies: only Apple's Swift and C 
 ./build.sh                                    # rebuild (restarts the background copy if installed)
 build/RollCall.app/Contents/MacOS/RollCall --running      # list sessions it would pick up
 build/RollCall.app/Contents/MacOS/RollCall --selftest     # print what each button sends back
+build/RollCall.app/Contents/MacOS/RollCall --index        # build the search index (counts only)
 build/RollCall.app/Contents/MacOS/RollCall --snapshot peek out.png   # one demo state to a PNG
 kill -USR1 $(pgrep -x RollCall)               # dump live state to ~/.rollcall/state.txt
 ```
 
 Snapshot states are `puck` (the resting face), `puck-waiting` (the face with a session waiting on
 you), `peek` (one decision), `peek-working` (the activity strip), `list`, `detail`,
+`search` (the session search window),
 `permission`, `question`, `question-long` (the worst case the question tool allows — four long
 options across two questions), `idle` (active sessions with idle ones hidden), `idle-all` (the
 same list unfiltered), `quiet` (nothing running) and `empty` (first launch). Their sessions are

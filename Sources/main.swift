@@ -179,6 +179,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let toggle = widgetKeyOK ? "Face / Full List  (\(Shortcut.widget.label))" : "Face / Full List"
         menu.addItem(withTitle: toggle, action: #selector(toggleWidget), keyEquivalent: "").target = self
+        // A shortcut macOS refused is worse than no shortcut: the key just does nothing and there
+        // is no way to tell that from a broken feature. Say so here, where you would go looking.
+        let find = searchKeyOK ? "Search Sessions  (\(Shortcut.search.label))" : "Search Sessions"
+        menu.addItem(withTitle: find, action: #selector(openSearch), keyEquivalent: "").target = self
+        if !searchKeyOK {
+            let note = NSMenuItem(title: "\(Shortcut.search.label) is taken by another app", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            menu.addItem(note)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Open Roll Call", action: #selector(showPanel), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Hide Completely", action: #selector(hidePanel), keyEquivalent: "").target = self
@@ -189,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌃⇧R moves between the puck and the full list. The puck is the resting state now,
     /// so hiding Roll Call altogether is a menu item rather than the shortcut.
+    @objc func openSearch() { palette.show() }
+
     @objc func toggleWidget() {
         if !panel.isVisible {
             panel.orderFrontRegardless()
