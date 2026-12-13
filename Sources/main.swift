@@ -85,7 +85,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     + "| host=\(s.bundle) term=\(s.term) entry=\(s.entry) tty=\(s.tty) "
                     + "| prompts=\(s.permissions.count + (s.question == nil ? 0 : 1))"
             }
-            try? (lines.joined(separator: "\n") + "\n").write(toFile: dir + "/state.txt", atomically: true, encoding: .utf8)
+            let path = dir + "/state.txt"
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+            // The dump names every running session, its folder and what it is doing, so it is
+            // yours to read and nobody else's on a shared Mac. `atomically` writes a new file
+            // and renames it over the old one, so the mode has to be re-applied every time —
+            // the same reason the search index does it on every write, in Index.swift.
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
         }
         src.resume()
         debugSignal = src
