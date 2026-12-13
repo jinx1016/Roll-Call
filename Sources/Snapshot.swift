@@ -105,6 +105,9 @@ enum Snapshot {
             store.peekID = store.sessions.first { $0.title == "api-server" }?.id
         case "question-long":
             // The worst case the tool actually allows: four long labels across two questions.
+            // This state had the Send bug in it the whole time and did not show it: a snapshot
+            // renders the card untouched, and an untouched Send is *correctly* dim. What was
+            // reported is one question answered and Send still dead — a state no still reaches.
             feed("web-app", "PreToolUse", ["tool_name": "AskUserQuestion", "tool_input": ["questions": [
                 ["header": "Scope", "question": "Which migration path?", "multiSelect": false,
                  "options": [["label": "Use the existing migration script (Recommended)"],

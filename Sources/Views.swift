@@ -440,45 +440,66 @@ struct QuestionBox: View {
     let s: SessionState
     let q: QuestionPrompt
     @State private var picked: [Int: [String]] = [:]
+    /// Which question to scroll to, and a tick so asking for the same one twice still moves.
+    @State private var jumpTo = 0
+    @State private var jumpTick = 0
 
-    private var ready: Bool { q.items.allSatisfy { !(picked[$0.id] ?? []).isEmpty } }
+    private var answered: Int { q.items.filter { !(picked[$0.id] ?? []).isEmpty }.count }
+    private var ready: Bool { answered == q.items.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Capped so four long options, or four questions, cannot push the widget off
             // the corner of the screen. Three rows of chips, then it scrolls.
             CappedScroll(cap: 132) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(q.items) { item in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                if !item.header.isEmpty {
-                                    Text(item.header.uppercased())
-                                        .font(.system(size: 9.5, weight: .heavy))
-                                        .foregroundColor(.black)
-                                        .padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.lime))
+                ScrollViewReader { proxy in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(q.items) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    if !item.header.isEmpty {
+                                        Text(item.header.uppercased())
+                                            .font(.system(size: 9.5, weight: .heavy))
+                                            .foregroundColor(.black)
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.lime))
+                                    }
+                                    Text(item.question)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                                Text(item.question)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Flow(spacing: 6, lineSpacing: 6) {
-                                ForEach(item.options, id: \.self) { option in
-                                    chip(item, option)
+                                Flow(spacing: 6, lineSpacing: 6) {
+                                    ForEach(item.options, id: \.self) { option in
+                                        chip(item, option)
+                                    }
                                 }
                             }
+                            .id(item.id)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: jumpTick) { _, _ in
+                        withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(jumpTo, anchor: .top) }
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             // One Send for the whole prompt, however many questions it holds.
             HStack(spacing: 6) {
                 Pill(title: "Type in \(s.hostLabel)", icon: "terminal") { store.handOff(s.id) }
                 Spacer(minLength: 0)
-                Pill(title: "Send", primary: ready, enabled: ready) { store.answer(s.id, selections: picked) }
+                // A Send that is merely dim reads as a broken button — which is how it was
+                // reported. Past one question the card is taller than its 132 pt cap, so the
+                // unanswered one can be entirely out of sight: say how many are answered, and
+                // make the button carry you to the one that is missing instead of doing nothing.
+                if !ready, q.items.count > 1 {
+                    Pill(title: "Send · \(answered) of \(q.items.count)") {
+                        jumpTo = q.items.first { (picked[$0.id] ?? []).isEmpty }?.id ?? 0
+                        jumpTick += 1
+                    }
+                } else {
+                    Pill(title: "Send", primary: ready, enabled: ready) { store.answer(s.id, selections: picked) }
+                }
             }
         }
         .padding(8)
